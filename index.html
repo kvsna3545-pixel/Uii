@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="th"><head><style>
+@font-face {
+  font-family: "Optimistic";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Optimistic Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
+}
+:where(html) {
+  font-family: "Optimistic", system-ui, sans-serif;
+}
+:where(code, pre, kbd, samp) {
+  font-family: "Optimistic Mono", ui-monospace, monospace;
+}
+</style><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>God Chess Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui;background:#0f0f14;color:#fff;padding:14px}
+h1{font-size:22px}h1 span{color:#facc15}.wrap{display:flex;gap:16px;flex-wrap:wrap;max-width:1000px;margin:auto}
+.board{width:min(92vw,480px);aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border:4px solid #222;border-radius:10px;overflow:hidden;background:#739552}
+.sq{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:42px;cursor:pointer;user-select:none}
+.light{background:#ebecd0}.dark{background:#739552}.sel{outline:4px solid #facc15;outline-offset:-4px}.best{outline:4px solid #22c55e;outline-offset:-4px}.hint{background:#facc15!important}
+.panel{flex:1;min-width:280px;background:#1a1a22;border:1px solid #2a2a35;border-radius:14px;padding:14px}
+button{border:0;border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:700;margin:4px 4px 4px 0}.gold{background:#facc15;color:#000}.darkb{background:#2a2a35;color:#fff}.green{background:#22c55e}
+select,input{padding:9px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;width:100%;margin:6px 0}
+.card{background:#111;padding:10px;border-radius:10px;margin-top:10px}.small{color:#aaa;font-size:13px;line-height:1.6}
+</style></head><body>
+<h1>♔ <span>GOD</span> CHESS LAB</h1>
+<div class="small">ไฟล์เดียวจบ ตั้งชื่อว่า index.html แล้วอัปขึ้น GitHub ได้เลย</div>
+<div class="wrap">
+<div>
+<div id="board" class="board"></div>
+<div style="margin-top:10px"><button class="gold" onclick="hint()">💡 Hint</button><button class="gold" onclick="forceBot()">🤖 ให้บอทเดิน</button><button class="darkb" onclick="undoMoveBtn()">↩ Undo</button><button class="darkb" onclick="flipBoard()">🔄 กลับกระดาน</button><button class="darkb" onclick="reset()">🔁 เริ่มใหม่</button></div>
+<div class="card">ตาของ <b id="turn">ขาว</b> <span id="turnHint" style="color:#facc15">(ตาของเรา)</span> | <span id="status">พร้อมเล่น - คลิกตัวหมากแล้วคลิกช่องปลายทาง</span><br>ประวัติ: <span id="history">-</span></div>
+</div>
+<div class="panel">
+<b>โหมด</b><br>
+<button class="gold" onclick="setMode('bot')">🤖 เล่นกับบอท</button><button class="darkb" onclick="setMode('assist')">✨ ผู้ช่วย</button><button class="darkb" onclick="setMode('open')">📖 เปิดหมาก</button>
+<div id="modeInfo" class="card">โหมด: เล่นกับบอท</div>
+<label>ระดับบอท</label><select id="level"><option value="1">ง่าย</option><option value="2" selected>ปานกลาง</option><option value="3">ยาก</option></select>
+<label>ใครเล่น</label><select id="myColor" onchange="onColorChange()"><option value="w">เราเล่นขาว - บอทเล่นดำ</option><option value="b">เราเล่นดำ - บอทเล่นขาว</option><option value="2p">เล่น 2 คน - เดินได้ทั้งขาวและดำ</option></select>
+<div class="card"><b>ฝึกเปิดหมาก</b><br><button class="darkb" onclick="loadOpening('italian')">Italian</button><button class="darkb" onclick="loadOpening('sicilian')">Sicilian</button><button class="darkb" onclick="loadOpening('london')">London</button><div id="openText" class="small">เลือกเปิดหมาก แล้วลองเดินตาม</div></div>
+<div class="card"><b>ฝึกแทคติก</b><br><span id="tacticText">กด Hint เพื่อดูตาที่ดีที่สุด แล้วลองจำแพทเทิร์น</span></div>
+<div class="small" style="margin-top:10px">ถ้าเปิดใน GitHub แล้วเห็นเป็นโค้ด แปลว่าเปิดผิดลิงก์ ต้องเปิดลิงก์ GitHub Pages ที่เป็น https://ชื่อ.github.io/god-chess-lab/ ไม่ใช่ลิงก์ไฟล์</div>
+</div></div>
+<script>
+var board, turn='w', selected=null, legal=[], history=[], flipped=false, mode='bot', best=null, historyStack=[];
+var VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
+var INIT="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w";
+function parseFen(f){
+  board=[]; for(var i=0;i<8;i++){board.push([null,null,null,null,null,null,null,null])}
+  var rows=f.split(' ')[0].split('/');
+  for(var r=0;r<8;r++){var c=0; for(var k=0;k<rows[r].length;k++){var ch=rows[r][k]; if(ch>='1'&&ch<='8'){c+=parseInt(ch)} else {board[r][c]={t:ch.toLowerCase(),c:(ch===ch.toUpperCase()?'w':'b')}; c++}}}
+  turn=f.split(' ')[1]||'w'; history=[]; historyStack=[]; selected=null; legal=[]; best=null; render();
+}
+function inB(r,c){return r>=0&&r<8&&c>=0&&c<8}
+function movesFor(r,c){
+  var p=board[r][c]; if(!p) return [];
+  var out=[];
+  function add(rr,cc){ if(!inB(rr,cc)) return; var q=board[rr][cc]; if(!q||q.c!==p.c) out.push([rr,cc]); }
+  if(p.t==='p'){
+    var d=p.c==='w'?-1:1;
+    if(inB(r+d,c)&&!board[r+d][c]) out.push([r+d,c]);
+    if(((p.c==='w'&&r===6)||(p.c==='b'&&r===1)) && inB(r+2*d,c) && !board[r+d][c] && !board[r+2*d][c]) out.push([r+2*d,c]);
+    var dcList=[-1,1]; for(var i=0;i<2;i++){var dc=dcList[i]; if(inB(r+d,c+dc)){var q=board[r+d][c+dc]; if(q&&q.c!==p.c) out.push([r+d,c+dc]);}}
+  }
+  if(p.t==='n'){ var jumps=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]; for(var i=0;i<jumps.length;i++) add(r+jumps[i][0],c+jumps[i][1]); }
+  if(p.t==='k'){ for(var dr=-1;dr<=1;dr++) for(var dc=-1;dc<=1;dc++){ if(dr!==0||dc!==0) add(r+dr,c+dc);} }
+  if(p.t==='b'||p.t==='r'||p.t==='q'){
+    var dirs=[]; if(p.t!=='r') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]); if(p.t!=='b') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+    for(var i=0;i<dirs.length;i++){ var rr=r+dirs[i][0], cc=c+dirs[i][1]; while(inB(rr,cc)){ var q=board[rr][cc]; if(!q){out.push([rr,cc]);} else { if(q.c!==p.c) out.push([rr,cc]); break; } rr+=dirs[i][0]; cc+=dirs[i][1]; } }
+  }
+  return out;
+}
+function allMoves(color){ var a=[]; for(var r=0;r<8;r++) for(var c=0;c<8;c++){ var p=board[r][c]; if(p&&p.c===color){ var ms=movesFor(r,c); for(var i=0;i<ms.length;i++) a.push({from:[r,c],to:ms[i]}); } } return a; }
+function evalBoard(){ var s=0; for(var r=0;r<8;r++) for(var c=0;c<8;c++){ var p=board[r][c]; if(p){ var v=VAL[p.t]; s+=p.c==='w'?v:-v; } } return s; }
+function doMove(m){ var f=board[m.from[0]][m.from[1]]; var cap=board[m.to[0]][m.to[1]]; var wasPawn=f.t==='p'; board[m.to[0]][m.to[1]]=f; board[m.from[0]][m.from[1]]=null; var promoted=false; if(wasPawn&&(m.to[0]===0||m.to[0]===7)){ board[m.to[0]][m.to[1]]={t:'q',c:f.c}; promoted=true; } return {cap:cap,wasPawn:wasPawn,promoted:promoted,orig:f}; }
+function undoDo(m,info){ var cur=board[m.to[0]][m.to[1]]; board[m.from[0]][m.from[1]]=info.orig; board[m.to[0]][m.to[1]]=info.cap; }
+function minimax(depth,alpha,beta,maxi){
+  if(depth===0) return evalBoard();
+  var col=maxi?'w':'b'; var ms=allMoves(col); if(ms.length===0) return maxi?-9999:9999;
+  if(maxi){ var best=-99999; for(var i=0;i<ms.length;i++){ var info=doMove(ms[i]); var v=minimax(depth-1,alpha,beta,false); undoDo(ms[i],info); if(v>best) best=v; if(v>alpha) alpha=v; if(beta<=alpha) break; } return best; }
+  else { var best2=99999; for(var i=0;i<ms.length;i++){ var info2=doMove(ms[i]); var v2=minimax(depth-1,alpha,beta,true); undoDo(ms[i],info2); if(v2<best2) best2=v2; if(v2<beta) beta=v2; if(beta<=alpha) break; } return best2; }
+}
+function findBest(color){
+  var ms=allMoves(color); if(ms.length===0) return null;
+  var depth=parseInt(document.getElementById('level').value||'2');
+  var bestM=ms[0]; var bv=color==='w'?-99999:99999;
+  for(var i=0;i<ms.length;i++){ var info=doMove(ms[i]); var v=minimax(depth-1,-99999,99999,color!=='w'); undoDo(ms[i],info); if(color==='w'&&v>bv){bv=v;bestM=ms[i];} if(color==='b'&&v<bv){bv=v;bestM=ms[i];} }
+  return bestM;
+}
+var pieces={p:{w:'♙',b:'♟'},n:{w:'♘',b:'♞'},b:{w:'♗',b:'♝'},r:{w:'♖',b:'♜'},q:{w:'♕',b:'♛'},k:{w:'♔',b:'♚'}};
+function render(){
+  var b=document.getElementById('board'); if(!b) return; b.innerHTML='';
+  for(var rr=0;rr<8;rr++) for(var cc=0;cc<8;cc++){
+    var r=flipped?7-rr:rr, c=flipped?7-cc:cc;
+    var p=board[r][c];
+    var d=document.createElement('div'); d.className='sq '+(((r+c)%2===0)?'light':'dark');
+    if(selected&&selected[0]===r&&selected[1]===c) d.classList.add('sel');
+    if(best&&best[0]===r&&best[1]===c) d.classList.add('best');
+    var isLegal=false; for(var i=0;i<legal.length;i++) if(legal[i][0]===r&&legal[i][1]===c) isLegal=true;
+    if(isLegal) d.classList.add('hint');
+    if(p) d.textContent=pieces[p.t][p.c];
+    d.style.color=p?(p.c==='w'?'#fff':'#111'):'#000';
+    if(p&&p.c==='w') d.style.textShadow='0 1px 2px #000, 0 0 2px #000';
+    (function(rr2,cc2){ d.onclick=function(){ click(rr2,cc2); }; })(r,c);
+    b.appendChild(d);
+  }
+  document.getElementById('turn').textContent=turn==='w'?'ขาว':'ดำ';
+  document.getElementById('history').textContent=history.join(' ')||'-';
+  if(typeof updateHint==='function') updateHint();
+}
+function click(r,c){
+  var my=document.getElementById('myColor').value;
+  if(my!=='2p' && turn!==my){ document.getElementById('status').textContent='ตอนนี้ตาของบอท รอแป๊บ อย่าเพิ่งกดตัวดำ'; return; }
+  if(selected){
+    var found=null; for(var i=0;i<legal.length;i++) if(legal[i][0]===r&&legal[i][1]===c) found=legal[i];
+    if(found){
+      var mv={from:selected,to:[r,c]};
+      var info=doMove(mv); historyStack.push({mv:mv,info:info});
+      history.push(String.fromCharCode(97+selected[1])+(8-selected[0])+'-'+String.fromCharCode(97+c)+(8-r));
+      turn=turn==='w'?'b':'w'; selected=null; legal=[]; best=null; render(); updateHint(); document.getElementById('status').textContent='รอ บอทเดิน...'; setTimeout(botMove,400); return;
+    }
+  }
+  var p=board[r][c];
+  if(p&&p.c===turn){ selected=[r,c]; legal=movesFor(r,c); document.getElementById('status').textContent='เลือกแล้ว กดช่องสีเหลืองเพื่อเดิน'; } else { selected=null; legal=[]; }
+  render(); updateHint();
+}
+function isBotTurn(){ var my=document.getElementById('myColor').value; if(my==='2p') return false; return turn!==my; }
+function botMove(){
+  var my=document.getElementById('myColor').value;
+  if(my==='2p') return;
+  if(turn===my) return;
+  document.getElementById('status').textContent='บอทกำลังเดิน...';
+  try{
+    var m=findBest(turn);
+    if(!m){ document.getElementById('status').textContent='บอทหาตาเดินไม่เจอ - กดเริ่มใหม่'; return; }
+    var info=doMove(m); historyStack.push({mv:m,info:info}); history.push('BOT');
+    turn=turn==='w'?'b':'w'; best=null; render(); updateHint();
+    document.getElementById('status').textContent='บอทเดินแล้ว - ตาของเธอ';
+    if(mode==='assist'){ var bm=findBest(turn); if(bm) best=bm.to; render(); }
+  }catch(e){ document.getElementById('status').textContent='บอท error: '+e.message; }
+}
+function forceBot(){ botMove(); }
+function updateHint(){
+  var my=document.getElementById('myColor').value;
+  var h=document.getElementById('turnHint'); if(!h) return;
+  if(my==='2p') h.textContent='(โหมด 2 คน - เดินได้ทั้งขาวและดำ)';
+  else if(turn===my) h.textContent='(ตาของเรา - กดตัวหมากของเรา)';
+  else h.textContent='(ตาของบอท - รอแป๊บ อย่าเพิ่งกด)';
+}
+function onColorChange(){
+  var my=document.getElementById('myColor').value;
+  flipped=(my==='b');
+  parseFen(INIT); updateHint();
+  updateHint();
+  if(my==='b'){ document.getElementById('status').textContent='บอท (ขาว) กำลังเดินก่อน...'; setTimeout(botMove, 600); }
+  else document.getElementById('status').textContent='พร้อมเล่น - คลิกตัวหมากแล้วคลิกช่องปลายทาง';
+}
+function hint(){ var m=findBest(turn); if(m){ best=m.to; document.getElementById('status').textContent='ตาที่ดีที่สุด: '+String.fromCharCode(97+m.from[1])+(8-m.from[0])+' → '+String.fromCharCode(97+m.to[1])+(8-m.to[0]); render(); } }
+function undoMoveBtn(){
+  if(historyStack.length===0) return;
+  var my=document.getElementById('myColor').value;
+  var last=historyStack.pop(); undoDo(last.mv,last.info); turn=turn==='w'?'b':'w'; history.pop();
+  if(my!=='2p' && historyStack.length>0 && turn!==my){ var l2=historyStack.pop(); undoDo(l2.mv,l2.info); turn=turn==='w'?'b':'w'; history.pop(); }
+  selected=null; legal=[]; best=null; render(); updateHint(); document.getElementById('status').textContent='ถอยกลับแล้ว';
+}
+function reset(){ flipped=(document.getElementById('myColor').value==='b'); parseFen(INIT); updateHint(); updateHint(); if(document.getElementById('myColor').value==='b'){ document.getElementById('status').textContent='บอท (ขาว) กำลังเดินก่อน...'; setTimeout(botMove,500); } else document.getElementById('status').textContent='พร้อมเล่น - คลิกตัวหมากแล้วคลิกช่องปลายทาง'; }
+function flipBoard(){ flipped=!flipped; render(); }
+function setMode(m){ if(m==='open'){ document.getElementById('modeInfo').textContent='โหมด: ฝึกเปิดหมาก - บอทยังเดินให้เหมือนเดิม'; mode='bot'; return; } mode=m; document.getElementById('modeInfo').textContent='โหมด: '+({bot:'เล่นกับบอท',assist:'ผู้ช่วย - โชว์ตาที่ดีที่สุด'}[m]||m); if(m==='assist') hint(); }
+function loadOpening(o){ var txt={italian:'Italian: 1.e4 e5 2.Nf3 Nc6 3.Bc4 - พัฒนาเร็ว ครองกลาง',sicilian:'Sicilian: 1.e4 c5 - ดำสู้กลาง สวนกลับแรง',london:'London: 1.d4 d5 2.Bf4 - ระบบแน่น เล่นง่าย'}[o]; document.getElementById('openText').textContent=txt; parseFen(INIT); updateHint(); }
+parseFen(INIT); updateHint();
+</script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
