@@ -44,7 +44,7 @@
   button, select { background:#232834; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:7px 11px; cursor:pointer; font:inherit; font-size:13px; }
   button:hover { border-color:var(--accent); }
   .eval { font-size:26px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; }
-  .line { font-family: ui-monospace, SFMono-Regular, monospace; font-size:12.5px; color:#b8c0d0; word-break:break-word; line-height:1.5; }
+  .line { font-family: ui-monospace, SFMono-Regular, monospace; font-size:12.5px; color:#b8c0d0; word-break:break-word; line-height:1.7; }
   .movelist { max-height:180px; overflow:auto; font-family: ui-monospace, monospace; font-size:12.5px; color:#c5cddd; line-height:1.7; }
   .notice { font-size:11.5px; color:#f90; padding:8px 10px; background:#2a2109; border-radius:6px; border:1px solid #4a3810; margin-bottom:10px; }
   .status { font-size:13px; color:var(--dim); }
@@ -58,7 +58,7 @@
     <div class="panel">
       <div class="notice">โหมดฝึก/วิเคราะห์ offline เท่านั้น — ห้ามใช้ช่วยตอนแข่งออนไลน์</div>
       <div class="row">
-        <div class="eval" id="eval">+0.0</div>
+        <div class="eval" id="eval">+0.00</div>
         <div class="status" id="status" style="margin-left:auto"></div>
       </div>
       <div class="line" id="bestline">—</div>
@@ -94,74 +94,11 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
 <script>
+/* ================= constants ================= */
 const FILES = 'abcdefgh';
 const GLYPH = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
 const VAL   = { p:100, n:320, b:330, r:500, q:900, k:20000 };
 const MATE  = 100000;
-
-// PST จากมุมมองขาว, index 0 = rank 8 (บนสุด), index 63 = rank 1 (ล่างสุด)
-const PST = {
-  p: [
-     0,  0,  0,  0,  0,  0,  0,  0,
-    50, 50, 50, 50, 50, 50, 50, 50,
-    10, 10, 20, 30, 30, 20, 10, 10,
-     5,  5, 10, 25, 25, 10,  5,  5,
-     0,  0,  0, 20, 20,  0,  0,  0,
-     5, -5,-10,  0,  0,-10, -5,  5,
-     5, 10, 10,-20,-20, 10, 10,  5,
-     0,  0,  0,  0,  0,  0,  0,  0
-  ],
-  n: [
-   -50,-40,-30,-30,-30,-30,-40,-50,
-   -40,-20,  0,  0,  0,  0,-20,-40,
-   -30,  0, 10, 15, 15, 10,  0,-30,
-   -30,  5, 15, 20, 20, 15,  5,-30,
-   -30,  0, 15, 20, 20, 15,  0,-30,
-   -30,  5, 10, 15, 15, 10,  5,-30,
-   -40,-20,  0,  5,  5,  0,-20,-40,
-   -50,-40,-30,-30,-30,-30,-40,-50
-  ],
-  b: [
-   -20,-10,-10,-10,-10,-10,-10,-20,
-   -10,  0,  0,  0,  0,  0,  0,-10,
-   -10,  0,  5, 10, 10,  5,  0,-10,
-   -10,  5,  5, 10, 10,  5,  5,-10,
-   -10,  0, 10, 10, 10, 10,  0,-10,
-   -10, 10, 10, 10, 10, 10, 10,-10,
-   -10,  5,  0,  0,  0,  0,  5,-10,
-   -20,-10,-10,-10,-10,-10,-10,-20
-  ],
-  r: [
-     0,  0,  0,  0,  0,  0,  0,  0,
-     5, 10, 10, 10, 10, 10, 10,  5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-     0,  0,  0,  5,  5,  0,  0,  0
-  ],
-  q: [
-   -20,-10,-10, -5, -5,-10,-10,-20,
-   -10,  0,  0,  0,  0,  0,  0,-10,
-   -10,  0,  5,  5,  5,  5,  0,-10,
-    -5,  0,  5,  5,  5,  5,  0, -5,
-     0,  0,  5,  5,  5,  5,  0, -5,
-   -10,  5,  5,  5,  5,  5,  0,-10,
-   -10,  0,  5,  0,  0,  0,  0,-10,
-   -20,-10,-10, -5, -5,-10,-10,-20
-  ],
-  k: [
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -20,-30,-30,-40,-40,-30,-30,-20,
-   -10,-20,-20,-20,-20,-20,-20,-10,
-    20, 20,  0,  0,  0,  0, 20, 20,
-    20, 30, 10,  0,  0, 10, 30, 20
-  ]
-};
 
 const DIFF = {
   '1': { time: 300,  depth: 2 },
@@ -169,6 +106,7 @@ const DIFF = {
   '3': { time: 4000, depth: 4 }
 };
 
+/* ================= dom ================= */
 const boardEl = document.getElementById('board');
 const evalEl = document.getElementById('eval');
 const statusEl = document.getElementById('status');
@@ -178,6 +116,7 @@ const botModeEl = document.getElementById('botMode');
 const depthEl = document.getElementById('depth');
 const botSideEl = document.getElementById('botSide');
 
+/* ================= state ================= */
 let game = new Chess();
 let flipped = false;
 let selected = null;
@@ -185,12 +124,6 @@ let bestMove = null;
 let lastMove = null;
 let thinking = false;
 let evalVersion = 0;
-
-// search state
-let stopSearch = false;
-let nodeCount = 0;
-let killers = {};
-let deadline = 0;
 
 /* ================= render ================= */
 function render() {
@@ -277,50 +210,56 @@ function afterMove() {
   else requestAnalysis();
 }
 
-/* ================= engine ================= */
+/* ================= Web Worker (engine) ================= */
+const WORKER_SRC = `
+importScripts('https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js');
+
+const VAL  = { p:100, n:320, b:330, r:500, q:900, k:20000 };
+const MATE = 100000;
+
+const PST = {
+  p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+  n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+  b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+  r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
+  q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+  k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
+};
+
+let game = null, stopSearch = false, nodeCount = 0, killers = {}, deadline = 0;
+
 function evaluate() {
   let s = 0;
   const b = game.board();
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const p = b[r][c]; if (!p) continue;
-      const pstIdx = p.color === 'w' ? (r * 8 + c) : ((7 - r) * 8 + c);
-      const v = VAL[p.type] + PST[p.type][pstIdx];
-      s += p.color === 'w' ? v : -v;
-    }
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const p = b[r][c]; if (!p) continue;
+    const idx = p.color === 'w' ? (r*8+c) : ((7-r)*8+c);
+    const v = VAL[p.type] + PST[p.type][idx];
+    s += p.color === 'w' ? v : -v;
   }
-  return game.turn() === 'w' ? s : -s; // side-to-move perspective
+  return game.turn() === 'w' ? s : -s;
 }
 
 function orderMoves(moves, ply) {
   const k = killers[ply];
-  return moves
-    .map(m => {
-      let s = 0;
-      if (m.captured) s = 10 * VAL[m.captured] - VAL[m.piece];
-      if (m.promotion) s += 800;
-      if (k && k.from === m.from && k.to === m.to) s += 500;
-      return { m, s };
-    })
-    .sort((a, b) => b.s - a.s)
-    .map(x => x.m);
+  return moves.map(m => {
+    let s = 0;
+    if (m.captured) s = 10 * VAL[m.captured] - VAL[m.piece];
+    if (m.promotion) s += 800;
+    if (k && k.from === m.from && k.to === m.to) s += 500;
+    return { m, s };
+  }).sort((a, b) => b.s - a.s).map(x => x.m);
 }
 
-function timeUp() {
-  return (nodeCount++ & 1023) === 0 && performance.now() > deadline;
-}
+function timeUp() { return (nodeCount++ & 1023) === 0 && performance.now() > deadline; }
 
 function quiesce(alpha, beta, ply) {
   if (stopSearch || timeUp()) { stopSearch = true; return 0; }
   if (ply > 30) return evaluate();
-
   const stand = evaluate();
   if (stand >= beta) return beta;
   if (stand > alpha) alpha = stand;
-
-  let caps = game.moves({ verbose: true }).filter(m => m.captured || m.promotion);
-  caps = orderMoves(caps, ply);
-
+  const caps = orderMoves(game.moves({ verbose: true }).filter(m => m.captured || m.promotion), ply);
   for (const m of caps) {
     game.move(m);
     const v = -quiesce(-beta, -alpha, ply + 1);
@@ -335,15 +274,9 @@ function quiesce(alpha, beta, ply) {
 function search(depth, alpha, beta, ply) {
   if (stopSearch || timeUp()) { stopSearch = true; return 0; }
   if (depth <= 0) return quiesce(alpha, beta, ply);
-
-  if (game.game_over()) {
-    if (game.in_checkmate()) return -MATE + ply;
-    return 0;
-  }
-
+  if (game.game_over()) return game.in_checkmate() ? -MATE + ply : 0;
   const moves = orderMoves(game.moves({ verbose: true }), ply);
   let best = -Infinity;
-
   for (const m of moves) {
     game.move(m);
     const v = -search(depth - 1, -beta, -alpha, ply + 1);
@@ -351,109 +284,204 @@ function search(depth, alpha, beta, ply) {
     if (stopSearch) return 0;
     if (v > best) best = v;
     if (v > alpha) alpha = v;
-    if (beta <= alpha) {
-      if (!m.captured) killers[ply] = m;
-      break;
-    }
+    if (beta <= alpha) { if (!m.captured) killers[ply] = m; break; }
   }
   return best;
 }
 
-// ค้นหาแบบ iterative deepening — คืน array ของ {move, score} ทุกไม้ที่ราก (root)
 function findBestMove(timeMs, maxDepth) {
   deadline = performance.now() + timeMs;
-  stopSearch = false;
-  nodeCount = 0;
-  killers = {};
-
+  stopSearch = false; nodeCount = 0; killers = {};
   let results = [];
   for (let d = 1; d <= maxDepth; d++) {
-    const iterResults = [];
-    let iterBest = -Infinity;
-    let aborted = false;
-
+    const iter = []; let iterBest = -Infinity, aborted = false;
     let moves = orderMoves(game.moves({ verbose: true }), 0);
-
-    // ลองไม้ที่ดีที่สุดจาก iteration ก่อนก่อน
     if (results.length) {
       const prevBest = results.reduce((a, b) => a.score > b.score ? a : b).move;
       const i = moves.findIndex(m => m.from === prevBest.from && m.to === prevBest.to && m.promotion === prevBest.promotion);
       if (i > 0) moves.unshift(moves.splice(i, 1)[0]);
     }
-
     for (const m of moves) {
       if (performance.now() > deadline) { aborted = true; break; }
       game.move(m);
       const v = -search(d - 1, -Infinity, Infinity, 1);
       game.undo();
       if (stopSearch) { aborted = true; break; }
-      iterResults.push({ move: m, score: v });
+      iter.push({ move: m, score: v });
       if (v > iterBest) iterBest = v;
     }
-
-    if (!aborted && iterResults.length) {
-      results = iterResults;
-      if (Math.abs(iterBest) > MATE - 100) break; // เจอรุกฆาต
+    if (!aborted && iter.length) {
+      results = iter;
+      if (Math.abs(iterBest) > MATE - 100) break;
     }
     if (aborted) break;
   }
   return results;
 }
 
-/* ================= personality bias ================= */
-function alienBonus(m) {
-  const mover = game.turn();
-  const toRank = parseInt(m.to[1]);
-  const fwd = mover === 'w' ? toRank : 9 - toRank;
-  let b = 0;
-  if (fwd >= 5) b += 20;
-  if (fwd >= 6) b += 30;
-  if (['e5','d5','e4','d4','c5','f5','c4','f4','f7','g7','h7','f2','g2','h2'].includes(m.to)) b += 25;
-  if (m.captured) b += 15;
-  if (m.piece === 'p') b += 10;
-  if (['n','b','q'].includes(m.piece) && fwd >= 5) b += 20;
-  return Math.min(b, 90);
+self.onmessage = (e) => {
+  const { id, fen, timeMs, maxDepth } = e.data;
+  try {
+    game = new Chess(fen);
+    const results = findBestMove(timeMs, maxDepth);
+    const payload = results.map(r => ({
+      from: r.move.from, to: r.move.to,
+      promotion: r.move.promotion || null,
+      san: r.move.san, score: r.score
+    }));
+    self.postMessage({ id, results: payload });
+  } catch (err) {
+    self.postMessage({ id, results: [], error: String(err) });
+  }
+};
+`;
+
+let engineWorker = null;
+let workerReqId = 0;
+const workerPending = new Map();
+
+function initWorker() {
+  const blob = new Blob([WORKER_SRC], { type: 'application/javascript' });
+  engineWorker = new Worker(URL.createObjectURL(blob));
+  engineWorker.onmessage = (e) => {
+    const { id, results } = e.data;
+    const cb = workerPending.get(id);
+    if (cb) { workerPending.delete(id); cb(results || []); }
+  };
+  engineWorker.onerror = (err) => console.error('Worker error:', err);
 }
 
-function brilliantBonus(m) {
-  let b = 0;
-  game.move(m);
-  const givesCheck = game.in_check();
-  const enemyMoves = game.moves({ verbose: true });
-  const attacked = enemyMoves.some(x => x.to === m.to);
-  game.undo();
-  if (givesCheck) b += 30;
-  if (attacked && VAL[m.piece] >= 320) b += 70;
-  if (m.captured) b += 10;
-  return Math.min(b, 100);
+function searchEngine(fen, timeMs, maxDepth) {
+  return new Promise(resolve => {
+    if (!engineWorker) initWorker();
+    const id = ++workerReqId;
+    workerPending.set(id, resolve);
+    engineWorker.postMessage({ id, fen, timeMs, maxDepth });
+  });
 }
 
-function choosePersonality(results, personality) {
+/* ================= helpers ================= */
+function findKing(color, g) {
+  const b = g.board();
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const p = b[r][c];
+    if (p && p.type === 'k' && p.color === color) return { r, c };
+  }
+  return null;
+}
+
+function sqToRC(sq) {
+  return { c: sq.charCodeAt(0) - 97, r: 8 - parseInt(sq[1]) };
+}
+
+/* ================= Alien Gambit ================= */
+function alienBonus(r, g) {
+  const mover = g.turn();
+  const enemy = mover === 'w' ? 'b' : 'w';
+  const piece = g.get(r.from);
+  if (!piece) return 0;
+
+  let b = 0;
+  const toRC = sqToRC(r.to);
+  const ek = findKing(enemy, g);
+
+  if (ek) {
+    const dist = Math.abs(toRC.r - ek.r) + Math.abs(toRC.c - ek.c);
+    b += Math.max(0, (7 - dist) * 15);
+  }
+
+  g.move({ from: r.from, to: r.to, promotion: r.promotion || 'q' });
+
+  if (g.in_checkmate()) { g.undo(); return 100000; }
+  if (g.in_check()) b += 120;
+
+  if (ek) {
+    const zone = new Set();
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const rr = ek.r + dr, cc = ek.c + dc;
+      if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8)
+        zone.add(String.fromCharCode(97 + cc) + (8 - rr));
+    }
+    let attackers = 0;
+    for (const m of g.moves({ verbose: true })) if (zone.has(m.to)) attackers++;
+    b += attackers * 15;
+  }
+
+  g.undo();
+
+  const fwd = mover === 'w' ? parseInt(r.to[1]) : 9 - parseInt(r.to[1]);
+  if (piece.type === 'p') {
+    if (fwd >= 3) b += (fwd - 2) * 10;
+    if (fwd >= 5) b += 40;
+  }
+
+  if ((r.to === 'f7' || r.to === 'f2') && piece.type === 'b') b += 220;
+  if ((r.to === 'e4' || r.to === 'e5') && piece.type === 'n') b += 60;
+
+  if ((r.to === 'c4' && piece.type === 'b' && mover === 'w') ||
+      (r.to === 'c5' && piece.type === 'b' && mover === 'b')) b += 50;
+  if ((r.to === 'b5' && piece.type === 'b' && mover === 'w') ||
+      (r.to === 'b4' && piece.type === 'b' && mover === 'b')) b += 45;
+
+  if (piece.type === 'q' && ek) {
+    const dist = Math.abs(toRC.r - ek.r) + Math.abs(toRC.c - ek.c);
+    if (dist <= 2) b += 40;
+  }
+
+  return b;
+}
+
+/* ================= personality selector ================= */
+function choosePersonality(results, personality, g) {
   if (!results.length) return null;
-  if (personality === 'random') return results[Math.floor(Math.random() * results.length)].move;
+  if (personality === 'random') return results[Math.floor(Math.random() * results.length)];
 
   const sorted = [...results].sort((a, b) => b.score - a.score);
-  const topScore = sorted[0].score;
-  if (personality === 'solid') return sorted[0].move;
+  if (personality === 'solid') return sorted[0];
 
-  const bonusFn = personality === 'alien' ? alienBonus : brilliantBonus;
-  const adjusted = sorted.map(r => {
-    let adj = r.score + bonusFn(r.move);
-    if (topScore - r.score > 120) adj = -Infinity; // ห้ามพลาดหนัก
-    return { move: r.move, adj };
-  });
-  adjusted.sort((a, b) => b.adj - a.adj);
-  if (adjusted[0].adj === -Infinity) return sorted[0].move;
+  const topScore = sorted[0].score;
 
   if (personality === 'alien') {
-    const topN = adjusted.slice(0, Math.min(3, adjusted.length)).filter(x => x.adj > -Infinity);
-    return topN[Math.floor(Math.random() * topN.length)].move;
+    const adjusted = sorted.map(r => ({
+      r, orig: r.score, adj: r.score + alienBonus(r, g)
+    }));
+    const filtered = adjusted.filter(x => {
+      const loss = topScore - x.orig;
+      if (loss <= 100) return true;
+      return (x.adj - x.orig) >= loss * 0.8;
+    });
+    if (!filtered.length) return sorted[0];
+    filtered.sort((a, b) => b.adj - a.adj);
+    const topN = filtered.slice(0, Math.min(3, filtered.length));
+    return topN[Math.floor(Math.random() * topN.length)].r;
   }
-  return adjusted[0].move;
+
+  if (personality === 'brilliant') {
+    const adjusted = sorted.map(r => {
+      let b = 0;
+      const piece = g.get(r.from);
+      g.move({ from: r.from, to: r.to, promotion: r.promotion || 'q' });
+      const givesCheck = g.in_check();
+      const enemyMoves = g.moves({ verbose: true });
+      const attacked = enemyMoves.some(x => x.to === r.to);
+      const threats = enemyMoves.filter(x => x.captured).length;
+      g.undo();
+      if (givesCheck) b += 40;
+      if (attacked && piece && VAL[piece.type] >= 320) b += 90;
+      if (attacked && threats > 0) b += 30;
+      return { r, orig: r.score, adj: r.score + b };
+    });
+    const filtered = adjusted.filter(x => x.orig >= topScore - 80);
+    if (!filtered.length) return sorted[0];
+    filtered.sort((a, b) => b.adj - a.adj);
+    return filtered[0].r;
+  }
+
+  return sorted[0];
 }
 
 /* ================= bot ================= */
-function maybeBotMove() {
+async function maybeBotMove() {
   const mode = botModeEl.value;
   if (mode === 'human') return;
   if (game.turn() !== botSideEl.value) return;
@@ -462,51 +490,73 @@ function maybeBotMove() {
   thinking = true;
   renderStatus();
   const cfg = DIFF[depthEl.value] || DIFF['2'];
+  const myFen = game.fen();
 
-  setTimeout(() => {
-    const results = findBestMove(cfg.time, cfg.depth);
-    const move = choosePersonality(results, mode);
-    thinking = false;
-    if (move) {
-      game.move(move);
-      lastMove = { from: move.from, to: move.to };
-      bestMove = null;
-      render();
-      afterMove();
-    } else {
-      render();
-    }
-  }, 60);
+  const results = await searchEngine(myFen, cfg.time, cfg.depth);
+  thinking = false;
+
+  if (game.fen() !== myFen) { render(); return; }
+
+  const r = choosePersonality(results, mode, game);
+  if (r) {
+    game.move({ from: r.from, to: r.to, promotion: r.promotion || 'q' });
+    lastMove = { from: r.from, to: r.to };
+    bestMove = null;
+    render();
+    afterMove();
+  } else {
+    render();
+  }
 }
 
-/* ================= analysis (hint) ================= */
-function requestAnalysis() {
+/* ================= analysis ================= */
+function formatEval(score, whiteTurn) {
+  const s = whiteTurn ? score : -score;
+  if (Math.abs(s) > MATE - 1000) {
+    const n = Math.ceil((MATE - Math.abs(s)) / 2);
+    return (s > 0 ? '+M' : '-M') + n;
+  }
+  return (s >= 0 ? '+' : '') + (s / 100).toFixed(2);
+}
+
+async function requestAnalysis() {
   const v = ++evalVersion;
-  setTimeout(() => {
-    if (v !== evalVersion || game.game_over()) { if (game.game_over()) updateEvalUI(); return; }
-    const results = findBestMove(400, 3);
-    if (v !== evalVersion || !results.length) return;
+  if (game.game_over()) { updateEvalUI(); return; }
 
-    const sorted = [...results].sort((a, b) => b.score - a.score);
-    const top = sorted[0];
-    bestMove = { from: top.move.from, to: top.move.to };
+  lineEl.innerHTML = '<span style="color:#8b93a5">⏳ กำลังวิเคราะห์...</span>';
+  const myFen = game.fen();
+  const whiteTurn = game.turn() === 'w';
 
-    // แปลงจาก side-to-move เป็น white perspective
-    const wScore = game.turn() === 'w' ? top.score : -top.score;
-    evalEl.textContent = (wScore >= 0 ? '+' : '') + (wScore / 100).toFixed(1);
+  const results = await searchEngine(myFen, 500, 4);
+  if (v !== evalVersion || game.fen() !== myFen) return;
+  if (!results.length) { lineEl.textContent = '—'; return; }
 
-    const alt = sorted.slice(1, 3).map(x => x.move.san).join(' · ');
-    lineEl.textContent = 'แนะนำ: ' + top.move.san + (alt ? '   (รอง: ' + alt + ')' : '');
-    render();
-  }, 30);
+  const sorted = [...results].sort((a, b) => b.score - a.score);
+  const top = sorted[0];
+  bestMove = { from: top.from, to: top.to };
+
+  const wScore = whiteTurn ? top.score : -top.score;
+  evalEl.textContent = formatEval(top.score, whiteTurn);
+  evalEl.style.color = wScore > 50 ? '#4f9' : wScore < -50 ? '#f66' : '#8b93a5';
+
+  lineEl.innerHTML = sorted.slice(0, 3).map((r, i) => {
+    const star = i === 0 ? '★' : '·';
+    const color = i === 0 ? '#4f9' : '#8b93a5';
+    return '<span style="color:' + color + '">' + star + ' <b>' + r.san + '</b> ' + formatEval(r.score, whiteTurn) + '</span>';
+  }).join('&nbsp;&nbsp;&nbsp;&nbsp;');
+
+  render();
 }
 
 function updateEvalUI() {
   if (game.in_checkmate()) {
-    evalEl.textContent = game.turn() === 'w' ? '-M' : '+M';
-    lineEl.textContent = 'จบเกม';
+    const loser = game.turn();
+    evalEl.textContent = loser === 'w' ? '0-1' : '1-0';
+    evalEl.style.color = loser === 'w' ? '#f66' : '#4f9';
+    lineEl.textContent = 'รุกฆาต — ' + (loser === 'w' ? 'ดำชนะ' : 'ขาวชนะ');
   } else if (game.game_over()) {
-    evalEl.textContent = '0.0';
+    evalEl.textContent = '½-½';
+    evalEl.style.color = '#8b93a5';
     lineEl.textContent = 'เสมอ';
   }
   render();
@@ -520,7 +570,8 @@ function resetGame() {
   lastMove = null;
   thinking = false;
   evalVersion++;
-  evalEl.textContent = '+0.0';
+  evalEl.textContent = '+0.00';
+  evalEl.style.color = '#8b93a5';
   lineEl.textContent = '—';
   render();
   if (botModeEl.value !== 'human' && game.turn() === botSideEl.value) maybeBotMove();
@@ -534,8 +585,9 @@ botModeEl.onchange = () => {
   else if (game.turn() === botSideEl.value) maybeBotMove();
 };
 botSideEl.onchange = resetGame;
-depthEl.onchange = () => {};
 
+/* ================= boot ================= */
+initWorker();
 resetGame();
 </script>
 </body>
