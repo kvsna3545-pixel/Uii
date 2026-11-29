@@ -2,6 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Chess Helper</title>
 <style>
 :root { --bg:#1a1a1a; --panel:#252525; --accent:#7cb342; }
@@ -15,7 +16,7 @@ h1 { margin:0 0 20px; font-size:20px; color:var(--accent); }
 #board {
   width:min(480px,90vw); height:min(480px,90vw);
   display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr);
-  border:4px solid #333; user-select:none;
+  border:4px solid #333; user-select:none; background:#b58863; /* เพิ่มสีพื้นหลังกันกระพริบ */
 }
 .sq { display:flex; align-items:center; justify-content:center; font-size:min(44px,9vw); cursor:pointer; position:relative; }
 .light { background:#f0d9b5; }
@@ -67,12 +68,20 @@ button.secondary { background:#444; color:#ddd; }
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chess.js@1.0.0-beta.6/dist/chess.js"></script>
+<!-- เปลี่ยนมาใช้เวอร์ชัน 0.10.3 ที่เสถียรสำหรับ Script tag ปกติ -->
+<script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
 <script>
 const PIECES = {
   p:'♟', n:'♞', b:'♝', r:'♜', q:'♛', k:'♚',
   P:'♙', N:'♘', B:'♗', R:'♖', Q:'♕', K:'♔'
 };
+
+// ตรวจสอบว่า Chess โหลดสำเร็จไหม
+if (typeof Chess === 'undefined') {
+  document.getElementById('status').textContent = 'Error: Cannot load chess.js library';
+  throw new Error('Chess.js failed to load');
+}
+
 const game = new Chess();
 let selectedSq = null, flipped = false, lastMove = null, legalHints = [];
 let engine = null, analysisLines = {};
@@ -129,27 +138,37 @@ function onSquareClick(sq) {
 
 function initEngine() {
   try {
-    engine = new Worker('https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js');
+    // ใช้ Blob Worker เพื่อแก้ปัญหา CORS บนมือถือ
+    const stockfishCDN = 'https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js';
+    const blobCode = `importScripts('${stockfishCDN}');`;
+    const blob = new Blob([blobCode], { type: 'application/javascript' });
+    
+    engine = new Worker(URL.createObjectURL(blob));
     engine.onmessage = (e) => handleEngineMessage(e.data);
     engine.onerror = (e) => {
-      document.getElementById('status').textContent = 'Engine error: ' + (e.message || 'unknown');
+      document.getElementById('status').textContent = 'Engine error: ' + (e.message || 'failed to load worker');
     };
+    
     engine.postMessage('uci');
     engine.postMessage('setoption name MultiPV value 3');
     engine.postMessage('isready');
-    document.getElementById('status').textContent = 'Ready';
   } catch (err) {
-    document.getElementById('status').textContent = 'Engine unavailable';
+    document.getElementById('status').textContent = 'Engine unavailable: ' + err.message;
   }
 }
 
 function handleEngineMessage(msg) {
   if (typeof msg !== 'string') return;
-  if (msg.startsWith('info') && msg.includes(' pv ')) parseInfo(msg);
+  if (msg === 'readyok') {
+    document.getElementById('status').textContent = 'Ready';
+  }
+  else if (msg.startsWith('info') && msg.includes(' pv ')) parseInfo(msg);
   else if (msg.startsWith('bestmove')) {
     const bm = msg.split(' ')[1];
-    if (bm) document.getElementById('bestMove').textContent = formatMove(bm);
-    document.getElementById('status').textContent = 'Ready';
+    if (bm && bm !== '(none)') document.getElementById('bestMove').textContent = formatMove(bm);
+    if (document.getElementById('status').textContent === 'Analyzing...') {
+      document.getElementById('status').textContent = 'Ready';
+    }
   }
 }
 
@@ -162,6 +181,7 @@ function parseInfo(msg) {
   if (!pvM) return;
   const pv = pvM[1].trim().split(' ');
   const idx = mpv ? parseInt(mpv[1]) - 1 : 0;
+  
   let scoreStr = '', scoreVal = 0;
   if (mate) {
     const m = parseInt(mate[1]);
@@ -171,7 +191,9 @@ function parseInfo(msg) {
     const c = parseInt(cp[1]);
     scoreVal = c; scoreStr = (c/100).toFixed(2);
   }
+  
   analysisLines[idx] = { score: scoreStr, scoreVal, pv, depth: depthM?.[1] };
+  
   if (idx === 0 && pv[0]) {
     document.getElementById('bestMove').textContent = formatMove(pv[0]);
     updateEval(scoreVal, scoreStr);
@@ -225,7 +247,10 @@ function resetBoard() {
 }
 
 function undo() {
-  if (game.undo()) { selectedSq = null; legalHints = []; lastMove = null; render(); analyze(); }
+  if (game.undo()) { 
+    selectedSq = null; legalHints = []; lastMove = null; 
+    render(); analyze(); 
+  }
 }
 
 function flipBoard() { flipped = !flipped; render(); }
